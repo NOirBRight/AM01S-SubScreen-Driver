@@ -10,7 +10,9 @@ KERNEL="$(uname -r)"
 TMP=""
 
 cleanup() {
-  [[ -n "$TMP" ]] && rm -rf "$TMP"
+  if [[ -n "$TMP" ]]; then
+    rm -rf "$TMP"
+  fi
 }
 trap cleanup EXIT
 
@@ -29,8 +31,9 @@ DKMS="$(command -v dkms || true)"
 [[ -n "$DKMS" ]] || DKMS=/usr/sbin/dkms
 
 if [[ ! -f "$SOURCE/drm/msdisp_drm_modeset.c" ]] ||
-   ! grep -q 'mode_config.min_height = 400' "$SOURCE/drm/msdisp_drm_modeset.c"; then
-  if sudo "$DKMS" status -m msdisp -v "$VERSION" 2>/dev/null | grep -q msdisp; then
+   ! grep -q 'mode_config.min_height = 400' "$SOURCE/drm/msdisp_drm_modeset.c" ||
+   ! grep -q 'fb = plane->state->fb' "$SOURCE/drm/msdisp_drm_modeset.c"; then
+  if [[ -d "/var/lib/dkms/msdisp/$VERSION" ]]; then
     sudo "$DKMS" remove "msdisp/$VERSION" --all
   fi
 
@@ -40,20 +43,22 @@ if [[ ! -f "$SOURCE/drm/msdisp_drm_modeset.c" ]] ||
   git -C "$TMP/source" fetch --depth 1 origin "$UPSTREAM_COMMIT"
   git -C "$TMP/source" checkout -q --detach FETCH_HEAD
   patch -d "$TMP/source" -p1 < "$ROOT/patches/msdisp-960x400-min-height.patch"
+  patch -d "$TMP/source" -p1 < "$ROOT/patches/msdisp-use-current-framebuffer.patch"
 
   sudo rm -rf "$SOURCE"
   sudo rsync -a --exclude .git "$TMP/source/" "$SOURCE/"
   sudo "$DKMS" add "msdisp/$VERSION"
 fi
 
-if ! sudo "$DKMS" status -m msdisp -v "$VERSION" -k "$KERNEL" 2>/dev/null | grep -q ': installed'; then
+DKMS_STATE="$(sudo "$DKMS" status -m msdisp -v "$VERSION" -k "$KERNEL" 2>/dev/null || true)"
+if [[ "$DKMS_STATE" != *": installed"* ]]; then
   sudo "$DKMS" install "msdisp/$VERSION" -k "$KERNEL"
 fi
 
-sudo install -m 0644 "$ROOT/systemd/am01-usb-display.conf"   /etc/modules-load.d/am01-usb-display.conf
+sudo install -m 0644 "$ROOT/systemd/am01-usb-display.conf" /etc/modules-load.d/am01-usb-display.conf
+sudo install -m 0644 "$ROOT/environment/90-am01s-subscreen-cursor.conf" /etc/environment.d/90-am01s-subscreen-cursor.conf
 
-printf 'Installed patched msdisp %s for %s.
-' "$VERSION" "$KERNEL"
+printf 'Installed patched msdisp %s for %s.\n' "$VERSION" "$KERNEL"
 if mokutil --sb-state 2>/dev/null | grep -qi enabled; then
   echo "Secure Boot is enabled. MOK enrollment may be required during reboot."
 fi

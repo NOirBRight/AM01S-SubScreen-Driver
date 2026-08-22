@@ -14,7 +14,7 @@ The sub-screen typically enumerates as:
 
 The modern MacroSilicon driver recognizes the device and advertises its native `960×400` mode, but its DRM configuration originally rejects framebuffers shorter than 480 pixels. GNOME/Mutter therefore cannot create the native framebuffer and leaves the connector disabled.
 
-This project downloads the tested modern-kernel MS91xx driver, applies the `min_height: 480 → 400` fix, installs it through DKMS, and configures the modules to load before the display manager.
+This project downloads the tested modern-kernel MS91xx driver, applies the `min_height: 480 → 400` fix, installs it through DKMS, and configures the modules to load before the display manager. It also forces Mutter software cursors because the vendor driver exposes no atomic cursor plane.
 
 ## Hardware status
 
@@ -47,6 +47,7 @@ Verify after reboot:
 
 ```bash
 ./scripts/verify-drm.sh
+./scripts/verify-cursor.sh
 ```
 
 Successful output includes:
@@ -66,6 +67,22 @@ mokutil --sb-state
 sudo dmesg | grep -Ei 'usbdisp|verification|secure boot'
 ```
 
+## Invisible mouse cursor on GNOME
+
+The vendor DRM driver exposes primary planes but no atomic cursor plane. Modern Mutter may place the pointer on a hardware cursor path that never reaches the USB framebuffer. The installer adds:
+
+```text
+MUTTER_DEBUG_DISABLE_HW_CURSORS=1
+```
+
+through `/etc/environment.d/90-am01s-subscreen-cursor.conf`. This makes Mutter composite the pointer into the framebuffer sent to the sub-screen. A logout or reboot is required. After signing in again, run `./scripts/verify-cursor.sh`.
+
+## Cursor trails and refresh latency
+
+The vendor atomic update path incorrectly transmits `old_state->fb`, making the USB output one framebuffer behind. If the pointer leaves the sub-screen and no later commit occurs there, that stale framebuffer can leave a permanent cursor trail. The installer patches the update path to transmit `plane->state->fb`, the newly committed framebuffer.
+
+The advertised panel mode is already 60 Hz. There is no low fixed FPS limiter in the driver: it compares successive framebuffers and sends the changed bounding rectangle. Small updates such as cursor movement can therefore be much faster than full-screen motion. Full-screen effective refresh remains limited by USB 2.0 bandwidth, color conversion, and synchronous transfer overhead; advertising a mode above 60 Hz does not increase the panel's physical refresh.
+
 ## Kernel upgrades
 
 DKMS should rebuild automatically. If a newly booted kernel has no module, run the installer again and reboot.
@@ -77,10 +94,10 @@ lsusb -d 345f:9133
 lsusb -t | grep msdisp_usb
 lsmod | grep usbdisp
 dkms status
-grep min_height /usr/src/msdisp-3.0.3.13/drm/msdisp_drm_modeset.c
+grep -E 'min_height|fb = plane->state->fb' /usr/src/msdisp-3.0.3.13/drm/msdisp_drm_modeset.c
 ```
 
-The last command should report `dev->mode_config.min_height = 400;`.
+The last command should report both `dev->mode_config.min_height = 400;` and `fb = plane->state->fb;`.
 
 ## Uninstall
 
@@ -90,6 +107,7 @@ Do not unload the live modules. Remove the installed files, then reboot:
 sudo dkms remove msdisp/3.0.3.13 --all
 sudo rm -rf /usr/src/msdisp-3.0.3.13
 sudo rm -f /etc/modules-load.d/am01-usb-display.conf
+sudo rm -f /etc/environment.d/90-am01s-subscreen-cursor.conf
 sudo reboot
 ```
 

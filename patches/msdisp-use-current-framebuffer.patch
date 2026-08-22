@@ -1,0 +1,6 @@
+--- a/drm/msdisp_drm_modeset.c
++++ b/drm/msdisp_drm_modeset.c
+@@ -385 +385,2 @@
+-	fb = old_state->fb;
++	/* atomic_update must transmit the newly committed framebuffer. */
++	fb = plane->state->fb;
