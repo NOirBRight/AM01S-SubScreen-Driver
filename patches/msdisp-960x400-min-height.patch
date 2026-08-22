@@ -1,0 +1,6 @@
+--- a/drm/msdisp_drm_modeset.c
++++ b/drm/msdisp_drm_modeset.c
+@@ -561 +561,2 @@
+-	dev->mode_config.min_height = 480;
++	/* The AM01S internal panel advertises a native 960x400 mode. */
++	dev->mode_config.min_height = 400;

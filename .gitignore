@@ -1,0 +1,14 @@
+.venv/
+__pycache__/
+*.py[cod]
+*.ko
+*.ko.zst
+*.tar.gz
+.DS_Store
+/usb_display.py
+/drm_test_pattern
+/drm_test_pattern.c
+/requirements.txt
+/99-am01-usb-display.rules
+/scripts/install.sh
+/scripts/check-display.sh

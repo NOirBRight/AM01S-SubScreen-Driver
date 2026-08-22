@@ -1,0 +1,8 @@
+AM01S SubScreen Driver
+
+This project downloads and patches the GPL-licensed driver from:
+https://github.com/bambinounos/ms91xx-linux-drm
+
+That project is based on MacroSilicon Technology Co., Ltd. GPL driver sources.
+No prebuilt kernel module is distributed here. The complete patch and build
+scripts are included in this repository.
